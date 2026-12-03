@@ -322,6 +322,12 @@ export default function App({ session, prompt = false }: { session: Session; pro
             <button type="button" onClick={() => setEditing(true)}>
               <FormattedMessage id="status.change" />
             </button>
+            {/* Scenario A: Intrado may have lost the subscriber (deleted on
+                the ERS portal) while our record still says provisioned.
+                /me/confirm re-attaches, recreating it if missing. */}
+            <button type="button" disabled={busy} onClick={() => void onStillHere()}>
+              <FormattedMessage id="status.reregister" />
+            </button>
           </div>
         </section>
       )}
