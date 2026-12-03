@@ -309,7 +309,8 @@ export default function App({ session, prompt = false }: { session: Session; pro
           {addressLines(me.address)}
           <p>
             <FormattedMessage
-              id={isAddressProvisioned(me.status) ? 'status.confirmed' : 'status.notYetActive'}
+              id={isAddressProvisioned(me.status) ? 'status.confirmed'
+                : me.status === 'missing' ? 'status.missing' : 'status.notYetActive'}
             />
           </p>
           <p className="e911-muted">
@@ -322,12 +323,14 @@ export default function App({ session, prompt = false }: { session: Session; pro
             <button type="button" onClick={() => setEditing(true)}>
               <FormattedMessage id="status.change" />
             </button>
-            {/* Scenario A: Intrado may have lost the subscriber (deleted on
-                the ERS portal) while our record still says provisioned.
-                /me/confirm re-attaches, recreating it if missing. */}
-            <button type="button" disabled={busy} onClick={() => void onStillHere()}>
-              <FormattedMessage id="status.reregister" />
-            </button>
+            {/* Scenario A: the nightly reconcile found Intrado lost the
+                subscriber (deleted or moved on the ERS portal). /me/confirm
+                re-attaches it, recreating it if needed. */}
+            {me.status === 'missing' && (
+              <button type="button" disabled={busy} onClick={() => void onStillHere()}>
+                <FormattedMessage id="status.reregister" />
+              </button>
+            )}
           </div>
         </section>
       )}
