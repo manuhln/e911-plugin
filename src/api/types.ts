@@ -55,7 +55,6 @@ export interface MeResponse {
 
 export interface LocationResponse {
   success: true;
-  dry_run?: boolean;
   unchanged?: boolean;
   did?: string;
   erl_id?: string;
@@ -111,7 +110,6 @@ export interface Session {
 }
 
 export interface SubmitPayload extends Partial<Civic> {
-  dry_run?: boolean;
   label?: string;
   saved_location_id?: number | null;
 }

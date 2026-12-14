@@ -6,7 +6,7 @@ import type { ApiFail } from './api/types.ts';
 
 const base = {
   loading: false, me: null, fail: null,
-  editing: false, validated: null, finished: false,
+  editing: false, finished: false,
 } as const;
 
 const me = (over: Partial<any> = {}) => ({
@@ -50,12 +50,6 @@ test('an address on file with nothing pending is confirmed', () => {
 
 test('editing overrides the confirmed view', () => {
   assert.equal(selectScreen({ ...base, me: me(), editing: true }), 'form');
-});
-
-test('a validation result outranks editing', () => {
-  assert.equal(
-    selectScreen({ ...base, me: me(), editing: true, validated: { ok: true, data: {} as any } }),
-    'validated');
 });
 
 test('finished outranks everything except loading', () => {

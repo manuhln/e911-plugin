@@ -30,11 +30,11 @@ interface Props {
   /** Absent on a backend that predates the dropdowns: fall back to typing. */
   choices: AddressChoices | null;
   busy: boolean;
-  onCheck: (civic: Civic, label: string) => void;
+  onSave: (civic: Civic, label: string) => void;
   onCancel: (() => void) | null;
 }
 
-export default function AddressForm({ initial, choices, busy, onCheck, onCancel }: Props) {
+export default function AddressForm({ initial, choices, busy, onSave, onCancel }: Props) {
   const intl = useIntl();
   const [civic, setCivic] = useState<Civic>({ ...EMPTY, ...(initial ?? {}) });
   const [label, setLabel] = useState('');
@@ -108,7 +108,7 @@ export default function AddressForm({ initial, choices, busy, onCheck, onCancel 
   return (
     <form
       className="e911-card"
-      onSubmit={(event) => { event.preventDefault(); onCheck(civic, label.trim()); }}
+      onSubmit={(event) => { event.preventDefault(); onSave(civic, label.trim()); }}
     >
       <h2><FormattedMessage id="form.title" /></h2>
       <p><FormattedMessage id="form.intro" /></p>
@@ -138,7 +138,7 @@ export default function AddressForm({ initial, choices, busy, onCheck, onCancel 
 
       <div className="e911-actions">
         <button type="submit" disabled={busy || incomplete}>
-          <FormattedMessage id="form.check" />
+          <FormattedMessage id="form.save" />
         </button>
         {onCancel ? (
           <button type="button" onClick={onCancel} disabled={busy}>

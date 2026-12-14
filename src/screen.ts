@@ -1,8 +1,8 @@
-import type { ApiFail, ApiResult, LocationResponse, MeResponse } from './api/types.ts';
+import type { ApiFail, MeResponse } from './api/types.ts';
 
 export type Screen =
   | 'loading' | 'unavailable' | 'no_identity' | 'needs_confirmation' | 'detached'
-  | 'confirmed' | 'form' | 'validated' | 'done';
+  | 'confirmed' | 'form' | 'done';
 
 export type Severity = 'error' | 'warning' | 'info';
 
@@ -11,7 +11,6 @@ export interface ScreenInput {
   me: MeResponse | null;
   fail: ApiFail | null;
   editing: boolean;
-  validated: ApiResult<LocationResponse> | null;
   finished: boolean;
 }
 
@@ -50,7 +49,6 @@ export function selectScreen(state: ScreenInput): Screen {
     }
   }
 
-  if (state.validated) return 'validated';
   if (state.editing) return 'form';
 
   if (!state.me) return 'unavailable';

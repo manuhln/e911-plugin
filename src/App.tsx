@@ -4,12 +4,11 @@ import { app } from '@wazo/euc-plugins-sdk';
 
 import { createClient, type E911Client } from './api/client.ts';
 import type {
-  ApiFail, ApiResult, Civic, LocationResponse, MeResponse, SavedLocation, Session, SubmitPayload,
+  ApiFail, Civic, LocationResponse, MeResponse, SavedLocation, Session, SubmitPayload,
 } from './api/types.ts';
 import { isAddressProvisioned, messageKeyFor, selectScreen, severityFor } from './screen.ts';
 import Message from './components/Message.tsx';
 import AddressForm from './components/AddressForm.tsx';
-import ValidationResult from './components/ValidationResult.tsx';
 import SavedLocations from './components/SavedLocations.tsx';
 
 export default function App({ session, prompt = false }: { session: Session; prompt?: boolean }) {
@@ -21,16 +20,9 @@ export default function App({ session, prompt = false }: { session: Session; pro
   const [me, setMe] = useState<MeResponse | null>(null);
   const [fail, setFail] = useState<ApiFail | null>(null);
   const [editing, setEditing] = useState(false);
-  const [validated, setValidated] = useState<ApiResult<LocationResponse> | null>(null);
   const [finished, setFinished] = useState<LocationResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [submitted, setSubmitted] = useState<Civic | null>(null);
-  const [pendingLabel, setPendingLabel] = useState('');
-  // Set when the pending check came from "Use" on a saved address, so
-  // onCommit can send saved_location_id instead of expanded fields -- the
-  // dry run and the commit must agree on what is being provisioned. Cleared
-  // the moment the user checks a hand-edited address instead.
-  const [savedInFlight, setSavedInFlight] = useState<number | null>(null);
 
   // `background` skips the loading screen: a refresh triggered by something
   // other than the initial mount (e.g. removing a saved address) must not
@@ -48,7 +40,7 @@ export default function App({ session, prompt = false }: { session: Session; pro
   useEffect(() => { void load(); }, [load]);
 
   const screen = selectScreen({
-    loading, me, fail, editing, validated, finished: finished !== null,
+    loading, me, fail, editing, finished: finished !== null,
   });
 
   // The provider's own spelling on a 422 rejection -- offered as a one-click
@@ -86,67 +78,40 @@ export default function App({ session, prompt = false }: { session: Session; pro
     // new address, and the banner explains a failure. (A failure meaning we
     // can't serve the user at all -- 401/503/offline -- still wins and shows
     // the unavailable screen.) The reload keeps the failure so it stays visible.
+    // The modal has no room for the form, so it hands straight over to the
+    // tab, which opens on the form for a detached user (Intrado: no
+    // in-between "Update my address" screen).
+    if (prompt) { openTab(); return; }
     setFail(result.ok ? null : result);
-    // The modal has no room for the form: it lands on the detached view,
-    // which points the user to the tab.
-    if (!prompt) setEditing(true);
+    setEditing(true);
     await load(true, true);
   }
 
-  async function onCheck(civic: Civic, label: string) {
+  // One call, no "check" first: Intrado validates on save and asked us
+  // never to send a separate validation request.
+  async function save(payload: SubmitPayload, civic: Civic) {
     setBusy(true);
     setSubmitted(civic);
-    setPendingLabel(label);
-    setSavedInFlight(null);     // hand-edited fields, not a saved shortcut
-    const result = await client.submitLocation({ ...civic, label, dry_run: true });
-    setBusy(false);
-    if (result.ok) { setValidated(result); setFail(null); return; }
-    setValidated(null);
-    setFail(result);            // selectScreen keeps the user on the form
-  }
-
-  async function onCommit(civic: Civic) {
-    setBusy(true);
-    // Same source as the dry run that produced this screen: a saved id, or
-    // the expanded fields. Never both, so the two steps can't disagree about
-    // what is being provisioned.
-    const payload: SubmitPayload = savedInFlight !== null
-      ? { saved_location_id: savedInFlight, label: pendingLabel, dry_run: false }
-      : { ...civic, label: pendingLabel, dry_run: false };
     const result = await client.submitLocation(payload);
     setBusy(false);
     if (result.ok) {
       setFinished(result.data);
-      setValidated(null);
       setEditing(false);
       setFail(null);
-      setSavedInFlight(null);
       return;
     }
-    setValidated(null);
     setFail(result);            // back to the form, banner explaining why
-    // A failed commit can still have changed what's provisioned server-side
-    // (e.g. Intrado accepted the new location but attaching a subscriber to
-    // it failed) -- reload so the screen reflects whatever the server now
-    // holds instead of the address from before this attempt (Finding 5).
+    // A failed save can still have changed what's provisioned server-side
+    // (e.g. the backend detached the old address) -- reload so the screen
+    // reflects whatever the server now holds (Finding 5).
     await load(false, true);
   }
 
-  async function onUseSaved(location: SavedLocation) {
-    setBusy(true);
-    setSubmitted(location.address);
-    setSavedInFlight(location.id);
-    // A label typed for a different (hand-edited) address must never tag
-    // along onto a saved address picked afterwards -- onCommit would send it
-    // as the label to save under, silently overwriting whatever saved entry
-    // already has that name (Finding 2).
-    setPendingLabel('');
-    const result = await client.submitLocation({ saved_location_id: location.id, dry_run: true });
-    setBusy(false);
-    if (result.ok) { setValidated(result); setFail(null); return; }
-    setValidated(null);
-    setFail(result);
-  }
+  const onSave = (civic: Civic, label: string) => void save({ ...civic, label }, civic);
+  // A saved address goes by id, never with a label: a label typed for a
+  // hand-edited address would overwrite whatever saved entry has that name.
+  const onUseSaved = (location: SavedLocation) =>
+    void save({ saved_location_id: location.id }, location.address);
 
   async function onRemoveSaved(location: SavedLocation) {
     setBusy(true);
@@ -164,9 +129,7 @@ export default function App({ session, prompt = false }: { session: Session; pro
   function onDone() {
     setFinished(null);
     setSubmitted(null);
-    setPendingLabel('');
     setEditing(false);
-    setSavedInFlight(null);
     void load();
     closeIfPrompt();
   }
@@ -255,7 +218,7 @@ export default function App({ session, prompt = false }: { session: Session; pro
         <SavedLocations
           locations={me.saved_locations}
           busy={busy}
-          onUse={(location) => void onUseSaved(location)}
+          onUse={onUseSaved}
           onRemove={(location) => void onRemoveSaved(location)}
         />
       )}
@@ -283,11 +246,6 @@ export default function App({ session, prompt = false }: { session: Session; pro
         <section className="e911-card e911-card--warn">
           <h2><FormattedMessage id="detached.title" /></h2>
           <p><FormattedMessage id="detached.body" /></p>
-          <div className="e911-actions">
-            <button type="button" disabled={busy} onClick={() => setEditing(true)}>
-              <FormattedMessage id="detached.enter" />
-            </button>
-          </div>
           {me?.address && (
             <>
               {addressLines(me.address)}
@@ -323,19 +281,15 @@ export default function App({ session, prompt = false }: { session: Session; pro
             <button type="button" onClick={() => setEditing(true)}>
               <FormattedMessage id="status.change" />
             </button>
-            {/* Scenario A: the nightly reconcile found Intrado lost the
-                subscriber (deleted or moved on the ERS portal). /me/confirm
-                re-attaches it, recreating it if needed. */}
-            {me.status === 'missing' && (
-              <button type="button" disabled={busy} onClick={() => void onStillHere()}>
-                <FormattedMessage id="status.reregister" />
-              </button>
-            )}
+            {/* No re-register for a subscriber Intrado lost (status
+                missing): Intrado alerts the admin, who restores it on the
+                ERS portal (Intrado, 2026-12). */}
           </div>
         </section>
       )}
 
-      {screen === 'form' && (
+      {/* A detached user goes straight to the form, under the card above. */}
+      {(screen === 'form' || screen === 'detached') && (
         <>
           {suggested && (
             <section className="e911-card e911-card--warn">
@@ -353,20 +307,11 @@ export default function App({ session, prompt = false }: { session: Session; pro
             initial={submitted ?? me?.address ?? null}
             choices={me?.choices ?? null}
             busy={busy}
-            onCheck={onCheck}
-            onCancel={me?.address ? () => { setEditing(false); setFail(null); } : null}
+            onSave={onSave}
+            onCancel={me?.address && screen === 'form'
+              ? () => { setEditing(false); setFail(null); } : null}
           />
         </>
-      )}
-
-      {screen === 'validated' && validated?.ok && submitted && (
-        <ValidationResult
-          data={validated.data}
-          submitted={submitted}
-          busy={busy}
-          onUse={(civic) => void onCommit(civic)}
-          onEdit={() => { setValidated(null); setEditing(true); }}
-        />
       )}
 
       {screen === 'done' && finished && (

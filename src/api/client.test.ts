@@ -50,7 +50,7 @@ test('409 no_identity surfaces its reason', async () => {
 test('409 blocked_by_mode is distinct from other 409s', async () => {
   const client = createClient(SESSION, 'https://intranet.test',
     stubFetch(409, { success: false, code: 409, blocked_by_mode: true, mode: 'validate_only' }));
-  const result = await client.submitLocation({ dry_run: false });
+  const result = await client.submitLocation({});
   assert.equal(result.ok, false);
   if (result.ok) return;
   assert.equal(result.blockedByMode, true);
@@ -65,7 +65,7 @@ test('422 carries corrected, alternatives and civic_status through', async () =>
     stubFetch(422, { success: false, code: 422, message: 'not in MSAG', corrected,
                      alternatives: [{ street: 'other' }],
                      civic_status: { msag_status: 'NOTFOUND' } }));
-  const result = await client.submitLocation({ dry_run: true });
+  const result = await client.submitLocation({});
   assert.equal(result.ok, false);
   if (result.ok) return;
   assert.deepEqual(result.corrected, corrected);
@@ -109,7 +109,7 @@ test('unchanged carries its top-level status fields through, not nested', async 
       last_synced: '2026-08-01T00:00:00',
       message: 'Address already provisioned; no change sent to Intrado.',
     }));
-  const result = await client.submitLocation({ dry_run: false });
+  const result = await client.submitLocation({});
   assert.equal(result.ok, true);
   if (!result.ok) return;
   assert.equal(result.data.unchanged, true);
@@ -148,11 +148,11 @@ test('a 200 whose body is not success:true is still a failure', async () => {
 test('submitLocation posts JSON', async () => {
   const capture = { calls: [] as any[] };
   const client = createClient(SESSION, 'https://intranet.test', stubFetch(200, { success: true }, capture));
-  await client.submitLocation({ city: 'Montreal', dry_run: true });
+  await client.submitLocation({ city: 'Montreal' });
   const { init } = capture.calls[0];
   assert.equal(init.method, 'POST');
   assert.equal(init.headers['Content-Type'], 'application/json');
-  assert.deepEqual(JSON.parse(init.body), { city: 'Montreal', dry_run: true });
+  assert.deepEqual(JSON.parse(init.body), { city: 'Montreal' });
 });
 
 test('deleteSavedLocation uses DELETE and puts the id in the path', async () => {
@@ -179,7 +179,7 @@ test('moved() POSTs to /me/moved with the auth headers', async () => {
 test('a failed save that detached carries detached: true', async () => {
   const client = createClient(SESSION, 'https://intranet.test',
     stubFetch(502, { success: false, detached: true }));
-  const result = await client.submitLocation({ dry_run: false });
+  const result = await client.submitLocation({});
   assert.equal(result.ok, false);
   if (result.ok) return;
   assert.equal(result.detached, true);

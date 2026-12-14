@@ -85,6 +85,9 @@ async function check() {
           title,
           height: 420,
           width: 420,
+          // Intrado: the user must answer, not dismiss. Needs SDK >= 1.1.1
+          // and a host that honours it.
+          hideCloseButton: true,
         });
       } catch {
         // No modal support on this surface; the badge and notification remain.
