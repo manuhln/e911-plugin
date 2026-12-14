@@ -11,7 +11,8 @@ import Message from './components/Message.tsx';
 import AddressForm from './components/AddressForm.tsx';
 import SavedLocations from './components/SavedLocations.tsx';
 
-export default function App({ session, prompt = false }: { session: Session; prompt?: boolean }) {
+export default function App({ session, prompt = false, full = false }:
+  { session: Session; prompt?: boolean; full?: boolean }) {
   const intl = useIntl();
   const [client] = useState<E911Client>(() =>
     createClient(session, import.meta.env.VITE_API_URL ?? ''));
@@ -81,7 +82,7 @@ export default function App({ session, prompt = false }: { session: Session; pro
     // The modal has no room for the form, so it hands straight over to the
     // tab, which opens on the form for a detached user (Intrado: no
     // in-between "Update my address" screen).
-    if (prompt) { openTab(); return; }
+    if (prompt && !full) { openTab(); return; }
     setFail(result.ok ? null : result);
     setEditing(true);
     await load(true, true);
@@ -143,10 +144,22 @@ export default function App({ session, prompt = false }: { session: Session; pro
     </address>
   );
 
-  // The modal: the host draws it far shorter than requested, so only the
-  // notification's title and the buttons. The address itself is entered in
-  // the tab, where the user sees what they're registering.
-  if (prompt) {
+  // The modal has no close button (Intrado), so a state where there is
+  // nothing to answer -- or we can't serve the user -- must offer one:
+  // never trap someone who may need to dial.
+  const closeButton = (
+    <div className="e911-actions">
+      <button type="button" onClick={closeIfPrompt}>
+        <FormattedMessage id="prompt.close" />
+      </button>
+    </div>
+  );
+
+  // The desktop modal: the host draws it far shorter than requested, so only
+  // the notification's title and the buttons. The address itself is entered
+  // in the tab, where the user sees what they're registering. (Mobile's
+  // full-screen modal falls through to the whole page below.)
+  if (prompt && !full) {
     const detached = screen === 'detached' || screen === 'form';   // form = no address at all
     return (
       <main className="e911 e911--prompt">
@@ -175,13 +188,16 @@ export default function App({ session, prompt = false }: { session: Session; pro
         {screen !== 'loading' && screen !== 'needs_confirmation' && !detached && !fail && (
           <p><FormattedMessage id="prompt.openTab" /></p>
         )}
+        {screen !== 'loading' && screen !== 'needs_confirmation' && !detached && closeButton}
       </main>
     );
   }
 
   return (
-    <main className="e911">
+    <main className={full ? 'e911 e911--full' : 'e911'}>
       <h1 className="e911-title"><FormattedMessage id="app.title" /></h1>
+      {full && (screen === 'unavailable' || screen === 'no_identity' || screen === 'confirmed')
+        && closeButton}
 
       {fail && screen !== 'no_identity' && screen !== 'unavailable' && (
         <Message messageKey={messageKeyFor(fail)} severity={severityFor(fail)} />

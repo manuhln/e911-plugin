@@ -116,11 +116,16 @@ async function check() {
     if (pluginUrl && !modalShown) {
       try {
         modalShown = true;
+        // Wazo Mobile draws the modal as a bare box of exactly this size --
+        // no frame, no title -- and has no openLink to reach our tab. So on
+        // mobile it fills the screen and carries the whole page, form included.
+        const screenSize = globalThis.screen;
         app.displayModal({
-          url: String(pluginUrl).replace(/\/+$/, '') + '/app.html?view=prompt',
+          url: String(pluginUrl).replace(/\/+$/, '') + '/app.html?view=prompt'
+            + (mobile ? '&mobile=1' : ''),
           title,
-          height: 420,
-          width: 420,
+          height: mobile && screenSize ? screenSize.height : 420,
+          width: mobile && screenSize ? screenSize.width : 420,
           // Intrado: the user must answer, not dismiss. Needs SDK >= 1.1.1
           // and a host that honours it.
           hideCloseButton: true,
