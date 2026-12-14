@@ -95,7 +95,10 @@ async function check() {
     // surface (desktop vs. mobile). Guard each on its own so a host missing
     // one still gets the other.
     // Wazo Mobile shows only a numeric badge (SDK docs), so '!' is lost there.
-    const mobile = ['ios', 'android'].includes(String(context.app?.host?.clientType));
+    // Our whitelabel iOS app reports no clientType (ct=null), so also
+    // recognise the React Native WebView the mobile app runs us in.
+    const mobile = ['ios', 'android'].includes(String(context.app?.host?.clientType))
+      || !!(globalThis as any).ReactNativeWebView;
     try {
       app.updateBadge({ entityId: 'e911', badgeContent: mobile ? 1 : '!' });
       diag('badge', { ct, detached });
