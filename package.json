@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "tsc && vite build && vite build --mode background",
     "test": "node --test \"src/**/*.test.ts\"",
     "preview": "vite preview"
   },

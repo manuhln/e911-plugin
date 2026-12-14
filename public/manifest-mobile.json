@@ -24,7 +24,7 @@
   "staticTabs": [
     {
       "entityId": "e911",
-      "context": ["mobileTab"],
+      "context": ["mobileTab", "sidebarTab"],
       "name": "911 Address",
       "contentUrl": "https://e911-plugin.voxsun.net/app.html",
       "mobileIcon": "location-outline"

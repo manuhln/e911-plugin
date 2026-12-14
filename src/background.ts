@@ -64,8 +64,10 @@ async function check() {
     // Badge and notification are independent host capabilities that vary by
     // surface (desktop vs. mobile). Guard each on its own so a host missing
     // one still gets the other.
+    // Wazo Mobile shows only a numeric badge (SDK docs), so '!' is lost there.
+    const mobile = ['ios', 'android'].includes(String(context.app?.host?.clientType));
     try {
-      app.updateBadge({ entityId: 'e911', badgeContent: '!' });
+      app.updateBadge({ entityId: 'e911', badgeContent: mobile ? 1 : '!' });
     } catch {
       // No badge support on this surface.
     }
