@@ -25,6 +25,29 @@ import { isDetached } from './screen.ts';
 // background-script lifetime (one Wazo login) while the badge is re-asserted every check.
 let modalShown = false;
 
+// ponytail: temporary diagnostics for Wazo Mobile, remove once it works.
+// Each step GETs a missing file on our own plugin server; the 404 lands in
+// its access log with the step in the query string. No-cors and fire-and-
+// forget, so it can't fail or wait on anything.
+function diag(step: string, extra: Record<string, unknown> = {}) {
+  try {
+    const base = import.meta.env.VITE_PLUGIN_URL;
+    if (!base) return;
+    const q = new URLSearchParams({
+      step,
+      origin: String(globalThis.location?.origin),
+      rn: String(!!(globalThis as any).ReactNativeWebView),
+      pid: String(!!(app as any)._pluginId),
+      t: String(Date.now()),
+      ...Object.fromEntries(Object.entries(extra).map(([k, v]) => [k, String(v)])),
+    });
+    void fetch(String(base).replace(/\/+$/, '') + '/diag.gif?' + q, { mode: 'no-cors' })
+      .catch(() => {});
+  } catch {
+    // Diagnostics must never break the script.
+  }
+}
+
 async function check() {
   const apiUrl = import.meta.env.VITE_API_URL;
   // VITE_API_URL is inlined at build time. Unset means this build has no API
@@ -34,10 +57,17 @@ async function check() {
   try {
     const context = await app.getContext();
     const user = context.user as WDASession | undefined;
-    if (!user?.token || !user?.host) return;
+    const ct = context.app?.host?.clientType;
+    if (!user?.token || !user?.host) {
+      diag('no-session', { ct, token: !!user?.token, host: !!user?.host });
+      return;
+    }
 
     const client = createClient({ token: user.token, host: user.host }, apiUrl);
     const result = await client.getMe();
+    // status 0 = the request never got an answer (offline, or CORS refused
+    // this script's origin).
+    diag('me', { ct, http: result.ok ? 200 : result.status });
     if (!result.ok) return;
 
     // A detached user (said they moved, or a save failed) has no 911 address
@@ -68,6 +98,7 @@ async function check() {
     const mobile = ['ios', 'android'].includes(String(context.app?.host?.clientType));
     try {
       app.updateBadge({ entityId: 'e911', badgeContent: mobile ? 1 : '!' });
+      diag('badge', { ct, detached });
     } catch {
       // No badge support on this surface.
     }
@@ -91,20 +122,25 @@ async function check() {
           // and a host that honours it.
           hideCloseButton: true,
         });
+        diag('modal', { ct });
       } catch {
         // No modal support on this surface; the badge and notification remain.
       }
     }
-  } catch {
+  } catch (error) {
+    diag('error', { message: String(error).slice(0, 100) });
     // Swallow everything. This script has no UI to report to, and its only
     // job is an optional nudge -- never worth disturbing the host app over.
   }
 }
 
 (async () => {
+  diag('loaded');
   try {
     await app.initialize();
+    diag('initialized', { ct: app.getContext().app?.host?.clientType });
   } catch {
+    diag('init-timeout');
     // app.initialize() rejects if no host answers within its own 5s
     // timeout. There's no tab here to fall back to a boot-error screen
     // (see main.tsx) -- just stop.
