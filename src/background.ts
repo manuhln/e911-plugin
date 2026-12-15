@@ -4,6 +4,7 @@ import type { WDASession } from '@wazo/euc-plugins-sdk/types';
 import { createClient } from './api/client.ts';
 import { MESSAGES, resolveLocale } from './locale/index.ts';
 import { isDetached } from './screen.ts';
+import { isMobileHost, openPromptModal } from './promptModal.ts';
 
 /**
  * Raise the "did you move" prompt without the user opening the tab.
@@ -95,10 +96,7 @@ async function check() {
     // surface (desktop vs. mobile). Guard each on its own so a host missing
     // one still gets the other.
     // Wazo Mobile shows only a numeric badge (SDK docs), so '!' is lost there.
-    // Our whitelabel iOS app reports no clientType (ct=null), so also
-    // recognise the React Native WebView the mobile app runs us in.
-    const mobile = ['ios', 'android'].includes(String(context.app?.host?.clientType))
-      || !!(globalThis as any).ReactNativeWebView;
+    const mobile = isMobileHost(context.app?.host?.clientType);
     try {
       app.updateBadge({ entityId: 'e911', badgeContent: mobile ? 1 : '!' });
       diag('badge', { ct, detached });
@@ -110,30 +108,11 @@ async function check() {
     } catch {
       // No notification support on this surface.
     }
-    // Notifications can't carry buttons or open our tab (SDK 0.0.19-1.1.1),
-    // so the buttons live in our own page, shown as a modal.
-    const pluginUrl = import.meta.env.VITE_PLUGIN_URL;
-    if (pluginUrl && !modalShown) {
-      try {
-        modalShown = true;
-        // Wazo Mobile draws the modal as a bare box of exactly this size --
-        // no frame, no title -- and has no openLink to reach our tab. So on
-        // mobile it fills the screen and carries the whole page, form included.
-        const screenSize = globalThis.screen;
-        app.displayModal({
-          url: String(pluginUrl).replace(/\/+$/, '') + '/app.html?view=prompt'
-            + (mobile ? '&mobile=1' : ''),
-          title,
-          height: mobile && screenSize ? screenSize.height : 420,
-          width: mobile && screenSize ? screenSize.width : 420,
-          // Intrado: the user must answer, not dismiss. Needs SDK >= 1.1.1
-          // and a host that honours it.
-          hideCloseButton: true,
-        });
-        diag('modal', { ct });
-      } catch {
-        // No modal support on this surface; the badge and notification remain.
-      }
+    // Notifications can't carry buttons, so the answer happens in our own
+    // page, shown as a blocking modal.
+    if (!modalShown && openPromptModal(title, mobile)) {
+      modalShown = true;
+      diag('modal', { ct });
     }
   } catch (error) {
     diag('error', { message: String(error).slice(0, 100) });
