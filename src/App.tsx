@@ -6,13 +6,13 @@ import { createClient, type E911Client } from './api/client.ts';
 import type {
   ApiFail, Civic, LocationResponse, MeResponse, SavedLocation, Session, SubmitPayload,
 } from './api/types.ts';
-import { isAddressProvisioned, isDetached, messageKeyFor, selectScreen, severityFor } from './screen.ts';
-import { isMobileHost, openPromptModal } from './promptModal.ts';
+import { isAddressProvisioned, messageKeyFor, selectScreen, severityFor } from './screen.ts';
 import Message from './components/Message.tsx';
 import AddressForm from './components/AddressForm.tsx';
 import SavedLocations from './components/SavedLocations.tsx';
 
-export default function App({ session, prompt = false }: { session: Session; prompt?: boolean }) {
+export default function App({ session, prompt = false, full = false }:
+  { session: Session; prompt?: boolean; full?: boolean }) {
   const intl = useIntl();
   const [client] = useState<E911Client>(() =>
     createClient(session, import.meta.env.VITE_API_URL ?? ''));
@@ -40,17 +40,6 @@ export default function App({ session, prompt = false }: { session: Session; pro
 
   useEffect(() => { void load(); }, [load]);
 
-  // In the tab, a user with no 911 address (said they moved, or a save
-  // failed) is handed to the blocking pop-up: the tab alone would let them
-  // wander off to the rest of the app without entering one.
-  const detachedNow = !prompt && isDetached(me?.status ?? null);
-  useEffect(() => {
-    if (detachedNow) {
-      openPromptModal(intl.formatMessage({ id: 'app.title' }),
-        isMobileHost(app.getContext().app?.host?.clientType));
-    }
-  }, [detachedNow, intl]);
-
   const screen = selectScreen({
     loading, me, fail, editing, finished: finished !== null,
   });
@@ -65,6 +54,13 @@ export default function App({ session, prompt = false }: { session: Session; pro
   function closeIfPrompt() {
     if (!prompt) return;
     try { app.removeModal(); } catch { /* not in a modal */ }
+  }
+
+  // ponytail: SDK 0.0.19 has no "open tab" call. openLink just hands the URL
+  // to the host; whether it routes in-app to our tab is untested.
+  function openTab() {
+    try { app.openLink('/custom/tab/general/e911'); } catch { /* no host */ }
+    closeIfPrompt();
   }
 
   async function onStillHere() {
@@ -83,6 +79,10 @@ export default function App({ session, prompt = false }: { session: Session; pro
     // new address, and the banner explains a failure. (A failure meaning we
     // can't serve the user at all -- 401/503/offline -- still wins and shows
     // the unavailable screen.) The reload keeps the failure so it stays visible.
+    // The modal has no room for the form, so it hands straight over to the
+    // tab, which opens on the form for a detached user (Intrado: no
+    // in-between "Update my address" screen).
+    if (prompt && !full) { openTab(); return; }
     setFail(result.ok ? null : result);
     setEditing(true);
     await load(true, true);
@@ -155,10 +155,48 @@ export default function App({ session, prompt = false }: { session: Session; pro
     </div>
   );
 
+  // The desktop modal: the host draws it far shorter than requested, so only
+  // the notification's title and the buttons. The address itself is entered
+  // in the tab, where the user sees what they're registering. (Mobile's
+  // full-screen modal falls through to the whole page below.)
+  if (prompt && !full) {
+    const detached = screen === 'detached' || screen === 'form';   // form = no address at all
+    return (
+      <main className="e911 e911--prompt">
+        {screen === 'loading' && <p><FormattedMessage id="app.loading" /></p>}
+        {(screen === 'needs_confirmation' || detached) && (
+          <h2><FormattedMessage id={detached ? 'detached.title' : 'status.movedTitle'} /></h2>
+        )}
+        {fail && <Message messageKey={messageKeyFor(fail)} severity={severityFor(fail)} />}
+        {screen === 'needs_confirmation' && (
+          <div className="e911-actions">
+            <button type="button" disabled={busy} onClick={() => void onStillHere()}>
+              <FormattedMessage id="status.stillHere" />
+            </button>
+            <button type="button" disabled={busy} onClick={() => void onMoved()}>
+              <FormattedMessage id="status.iMoved" />
+            </button>
+          </div>
+        )}
+        {detached && (
+          <div className="e911-actions">
+            <button type="button" disabled={busy} onClick={openTab}>
+              <FormattedMessage id="prompt.update" />
+            </button>
+          </div>
+        )}
+        {screen !== 'loading' && screen !== 'needs_confirmation' && !detached && !fail && (
+          <p><FormattedMessage id="prompt.openTab" /></p>
+        )}
+        {screen !== 'loading' && screen !== 'needs_confirmation' && !detached && closeButton}
+      </main>
+    );
+  }
+
   return (
-    <main className={prompt ? 'e911 e911--full' : 'e911'}>
+    <main className={full ? 'e911 e911--full' : 'e911'}>
       <h1 className="e911-title"><FormattedMessage id="app.title" /></h1>
-      {prompt && (screen === 'unavailable' || screen === 'no_identity' || screen === 'confirmed')
+      {full && (screen === 'unavailable' || screen === 'no_identity' || screen === 'confirmed')
         && closeButton}
 
       {fail && screen !== 'no_identity' && screen !== 'unavailable' && (

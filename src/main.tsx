@@ -12,7 +12,10 @@ import { selectBootScreen } from './boot.ts';
 import Message from './components/Message.tsx';
 import './styles.css';
 
-const PROMPT_VIEW = new URLSearchParams(window.location.search).get('view') === 'prompt';
+const PARAMS = new URLSearchParams(window.location.search);
+const PROMPT_VIEW = PARAMS.get('view') === 'prompt';
+// Full-screen modal on Wazo Mobile: the whole page, not the compact prompt.
+const FULL_PROMPT = PROMPT_VIEW && PARAMS.get('mobile') === '1';
 
 function Root() {
   const [session, setSession] = useState<Session | null>(null);
@@ -83,7 +86,7 @@ function Root() {
   return (
     <IntlProvider locale={locale} defaultLocale={DEFAULT_LOCALE} messages={MESSAGES[locale]}>
       {boot === 'ready' && session
-        ? <App session={session} prompt={PROMPT_VIEW} />
+        ? <App session={session} prompt={PROMPT_VIEW} full={FULL_PROMPT} />
         : (
           <main className="e911">
             {boot === 'error'
