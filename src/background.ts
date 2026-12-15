@@ -158,7 +158,12 @@ async function check() {
     }
     // Notifications can't carry buttons, so the answer happens in our own
     // page, shown as a blocking modal.
-    if (!modalShown && openPromptModal(title, mobile)) {
+    // Desktop/web, already detached: nothing to ask, so no modal (Intrado:
+    // no "Update my address" step) -- straight to the tab's form, where the
+    // route guard keeps them.
+    if (!mobile && detached) {
+      app.openLink(TAB_PATH);
+    } else if (!modalShown && openPromptModal(title, mobile)) {
       modalShown = true;
       diag('modal', { ct });
     }

@@ -44,6 +44,16 @@ export default function App({ session, prompt = false, full = false }:
     loading, me, fail, editing, finished: finished !== null,
   });
 
+  // The desktop modal can still land on a user with no address (their state
+  // changed between the background check and this page loading). There is
+  // nothing to ask them here, so hand straight over to the tab's form --
+  // no "Update my address" step (Intrado).
+  const compactDetached = prompt && !full
+    && (screen === 'detached' || screen === 'form');
+  useEffect(() => {
+    if (compactDetached) openTab();
+  }, [compactDetached]);
+
   // The provider's own spelling on a 422 rejection -- offered as a one-click
   // fill-in on the form, never auto-applied. `alternatives` stays unrendered:
   // its shape (dict for one, list for several) has never been observed from
@@ -175,13 +185,6 @@ export default function App({ session, prompt = false, full = false }:
             </button>
             <button type="button" disabled={busy} onClick={() => void onMoved()}>
               <FormattedMessage id="status.iMoved" />
-            </button>
-          </div>
-        )}
-        {detached && (
-          <div className="e911-actions">
-            <button type="button" disabled={busy} onClick={openTab}>
-              <FormattedMessage id="prompt.update" />
             </button>
           </div>
         )}
